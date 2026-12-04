@@ -21,11 +21,11 @@ Las apps nuevas nacen directamente en S3 y necesitan la 0.4.0 desde el primer d�
 Cada app avanza sola por cuatro estados. Ninguna espera a las demás.
 
 ```
-En MinIO ──actualizas el SDK──▶ Lista para mover ──start──▶ Migrando ──verify + 24 h──▶ En S3
-   ▲                                                           │
-   └─────────────────────────── rollback ──────────────────────┘
+En MinIO --actualizas el SDK--> Lista para mover --start--> Migrando --verify + 24 h--> En S3
+   ^                                                           |
+   +------------------------ rollback -------------------------+
 
-Apps nuevas ─────────────────────────────────────────────────────────────────────────▶ En S3
+Apps nuevas --------------------------------------------------------------------------> En S3
 ```
 
 El paso de *Migrando* a *En S3* es el único que borra datos de MinIO, y solo ocurre si la verificación pasa.
