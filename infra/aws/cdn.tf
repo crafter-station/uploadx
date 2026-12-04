@@ -21,6 +21,12 @@ resource "aws_cloudfront_public_key" "signer" {
   name_prefix = "uploadx-"
   comment     = "Verifies download URLs signed by the uploadx dashboard"
   encoded_key = file(var.cdn_public_key_path)
+
+  # Rotating the key replaces it; the key group must switch to the new key
+  # before the old one, still in use, can be deleted.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_cloudfront_key_group" "signers" {

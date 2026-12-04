@@ -114,8 +114,9 @@ minio ──start──▶ migrating ──finalize──▶ s3
    ```
 2. Deploy this code, then **add** `terraform output dokploy_env`, the
    `S3_ACCESS_KEY` / `S3_SECRET_KEY` of `uploadx-dashboard` and
-   `CDN_PRIVATE_KEY` (the PEM; literal `
-` accepted) to the dashboard's env.
+   `CDN_PRIVATE_KEY` to the dashboard's env. Give the key base64-encoded
+   (`base64 -w0 .keys/cdn-private.pem`): Dokploy turns a literal `\n` into a
+   line break and splits a flattened PEM into separate variables.
    Keep the `MINIO_*` values. Dokploy's compose env *replaces* the whole set:
    read it, merge, write it back. Redeploy.
 3. Smoke test with a throwaway app: create it (it lands in S3), upload, view

@@ -7,7 +7,7 @@ import { createSign } from "node:crypto";
  *
  * - `CDN_URL` — distribution base URL, e.g. `https://d111111abcdef8.cloudfront.net`
  * - `CDN_KEY_PAIR_ID` — the CloudFront public key ID in the distribution's key group
- * - `CDN_PRIVATE_KEY` — the matching RSA private key, PEM (`\n` escapes accepted)
+ * - `CDN_PRIVATE_KEY` — the matching RSA private key: PEM, or the whole PEM base64-encoded
  */
 export interface CdnConfig {
   baseUrl: string;
@@ -20,12 +20,18 @@ export function cdnConfigFromEnv(): CdnConfig | null {
   const keyPairId = process.env.CDN_KEY_PAIR_ID;
   const privateKey = process.env.CDN_PRIVATE_KEY;
   if (!baseUrl || !keyPairId || !privateKey) return null;
-  return {
-    baseUrl: baseUrl.replace(/\/$/, ""),
-    keyPairId,
-    // Env editors often flatten a PEM onto one line with literal "\n".
-    privateKey: privateKey.replace(/\\n/g, "\n"),
-  };
+  return { baseUrl: baseUrl.replace(/\/$/, ""), keyPairId, privateKey: decodePem(privateKey) };
+}
+
+/**
+ * Accepts the PEM as is, flattened onto one line with literal "\n", or
+ * base64-encoded whole. Base64 is the safe form: some env editors turn "\n"
+ * back into line breaks and split the key into separate variables.
+ */
+function decodePem(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.includes("-----BEGIN")) return trimmed.replace(/\\n/g, "\n");
+  return Buffer.from(trimmed, "base64").toString("utf8");
 }
 
 /** CloudFront's URL-safe base64: `+` → `-`, `=` → `_`, `/` → `~`. */
