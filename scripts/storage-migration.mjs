@@ -161,7 +161,9 @@ async function copyToS3(app) {
   const failures = [];
   await pool(todo, async (o) => {
     try {
-      bytes += await copy(
+      // Await first: `bytes += await …` reads `bytes` before the copy and loses
+      // the sums of copies that finish meanwhile.
+      const size = await copy(
         minio,
         app.bucket_name,
         o.name,
@@ -169,6 +171,7 @@ async function copyToS3(app) {
         s3Bucket,
         `${app.bucket_name}/${o.name}`,
       );
+      bytes += size;
     } catch (err) {
       failures.push(`${o.name}: ${err instanceof Error ? err.message : err}`);
     }
@@ -290,12 +293,14 @@ async function verify(app) {
 
 async function status() {
   const { rows } = await db.query(`
-    select a.*, count(f.id)::int files, coalesce(sum(f.size), 0)::bigint bytes,
-           max(t.last_used_at) token_used
+    select a.*, f.files, f.bytes, t.token_used
     from apps a
-    left join file_metadata f on f.app_id = a.id
-    left join api_tokens t on t.app_id = a.id
-    group by a.id order by a.storage, bytes desc`);
+    cross join lateral (
+      select count(*)::int files, coalesce(sum(size), 0)::bigint bytes
+      from file_metadata where app_id = a.id) f
+    cross join lateral (
+      select max(last_used_at) token_used from api_tokens where app_id = a.id) t
+    order by a.storage, f.bytes desc`);
   console.table(
     rows.map((a) => {
       const r = readiness(a);
