@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { DocShell, NextPageLink, actionClass } from "@/components/docs/doc-shell";
+import { Toc } from "@/components/docs/toc";
 import { Markdown, slugify } from "@/lib/markdown";
 import type { Metadata } from "next";
 
@@ -14,51 +16,84 @@ const MARKDOWN_PATH = "/docs/migracion-s3.md";
 
 export default async function S3MigrationPage() {
   const source = await readFile(path.join(process.cwd(), "public", MARKDOWN_PATH), "utf8");
-  const sections = [...source.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  const sections = [...source.matchAll(/^## (.+)$/gm)].map((m) => ({
+    id: slugify(m[1]),
+    label: m[1],
+  }));
+
+  // Title and summary first, then (on narrow screens) the section list.
+  const split = source.search(/^## /m);
+  const intro = split === -1 ? source : source.slice(0, split);
+  const body = split === -1 ? "" : source.slice(split);
 
   return (
-    <div className="flex gap-10">
-      <aside className="hidden w-56 shrink-0 lg:block">
-        <div className="sticky top-20 space-y-6">
-          <nav className="space-y-1">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+    <DocShell
+      rail={
+        <div className="space-y-8">
+          <Toc items={sections} title="En esta página" />
+          <DownloadLink />
+        </div>
+      }
+    >
+      <div lang="es" className="text-[15px] text-zinc-600 dark:text-zinc-400">
+        <p className="mb-3 text-sm font-medium text-red-600 dark:text-red-400">Guías</p>
+        <Markdown source={intro} />
+        {/* Below xl the right rail is hidden, so offer the same things inline. */}
+        <div className="my-8 space-y-3 xl:hidden">
+          <details className="group rounded-xl border border-zinc-200 dark:border-zinc-800">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-zinc-950 dark:text-white">
               En esta página
-            </p>
-            {sections.map((title) => (
-              <a
-                key={title}
-                href={`#${slugify(title)}`}
-                className="block rounded-md px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-white"
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="h-4 w-4 text-zinc-400 transition group-open:rotate-180"
               >
-                {title}
-              </a>
-            ))}
-          </nav>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <ul className="border-t border-zinc-200 px-4 py-2 dark:border-zinc-800">
+              {sections.map((s) => (
+                <li key={s.id}>
+                  <a
+                    href={`#${s.id}`}
+                    className="block py-1.5 text-sm text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+                  >
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
           <DownloadLink />
         </div>
-      </aside>
 
-      <article className="min-w-0 max-w-3xl flex-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-        <div className="mb-6 lg:hidden">
-          <DownloadLink />
-        </div>
-        <Markdown source={source} />
-      </article>
-    </div>
+        <Markdown source={body} />
+      </div>
+
+      <div className="mt-10 grid gap-3 border-t border-zinc-200 pt-8 sm:grid-cols-2 dark:border-zinc-800">
+        <NextPageLink
+          href="/docs"
+          direction="previous"
+          label="Getting started"
+          description="Add file uploads to your Next.js app."
+        />
+      </div>
+    </DocShell>
   );
 }
 
 function DownloadLink() {
   return (
-    <a
-      href={MARKDOWN_PATH}
-      download="uploadx-migracion-s3.md"
-      className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
-    >
+    <a href={MARKDOWN_PATH} download="uploadx-migracion-s3.md" className={actionClass}>
       <svg
         aria-hidden="true"
         viewBox="0 0 16 16"
-        className="h-4 w-4"
+        className="h-3.5 w-3.5"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.5"

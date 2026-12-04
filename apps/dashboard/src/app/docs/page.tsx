@@ -1,78 +1,106 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { highlight } from "sugar-high";
+import { DocShell, NextPageLink, PageHeader, actionClass } from "@/components/docs/doc-shell";
+import { ArrowUpRightIcon, GITHUB_URL, GitHubIcon } from "@/components/site/brand";
+import { CodeBlock, useCopy } from "@/components/site/code-block";
+import type { ReactNode } from "react";
 
-// ── CodeBlock with copy button ──────────────────────────────────────────────
+// ── Building blocks ─────────────────────────────────────────────────────────
 
-function CodeBlock({ code, filename }: { code: string; filename?: string }) {
-  const [copied, setCopied] = useState(false);
-  const html = useMemo(() => highlight(code), [code]);
-
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }, [code]);
-
+function C({ children }: { children: ReactNode }) {
   return (
-    <div className="relative my-4 rounded-lg border border-zinc-800 bg-zinc-950">
-      {filename && (
-        <div className="border-b border-zinc-800 px-4 py-2 text-xs text-zinc-400">{filename}</div>
-      )}
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="absolute right-3 top-2.5 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
-      >
-        {copied ? "Copied!" : "Copy"}
-      </button>
-      <pre className="overflow-x-auto p-4 text-sm leading-relaxed text-zinc-300">
-        <code dangerouslySetInnerHTML={{ __html: html }} />
-      </pre>
-    </div>
+    <code className="rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-px font-mono text-[0.85em] text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+      {children}
+    </code>
   );
 }
 
-// ── Section anchor ──────────────────────────────────────────────────────────
-
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: React.ReactNode;
-}) {
+function A({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-8 pb-10">
-      <h2 className="mb-4 text-xl font-semibold text-zinc-900 dark:text-zinc-100">{title}</h2>
-      <div className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{children}</div>
+    <a
+      href={href}
+      className="font-medium text-zinc-950 underline decoration-zinc-300 underline-offset-[3px] transition hover:decoration-red-500 dark:text-white dark:decoration-zinc-700 dark:hover:decoration-red-400"
+    >
+      {children}
+    </a>
+  );
+}
+
+function P({ children }: { children: ReactNode }) {
+  return <p className="my-4 leading-7">{children}</p>;
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-20 pt-4 pb-8 lg:scroll-mt-8">
+      <h2 className="group/h flex items-center gap-2 text-2xl font-semibold tracking-[-0.02em] text-zinc-950 dark:text-white">
+        <a href={`#${id}`}>{title}</a>
+        <a
+          href={`#${id}`}
+          aria-label={`Link to ${title}`}
+          className="font-normal text-zinc-300 opacity-0 transition group-hover/h:opacity-100 focus-visible:opacity-100 dark:text-zinc-600"
+        >
+          #
+        </a>
+      </h2>
+      <div className="text-[15px] text-zinc-600 dark:text-zinc-400">{children}</div>
     </section>
   );
 }
 
-// ── Nav items ───────────────────────────────────────────────────────────────
+function H3({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="mt-8 mb-2 text-lg font-semibold tracking-[-0.01em] text-zinc-950 dark:text-white">
+      {children}
+    </h3>
+  );
+}
 
-const NAV = [
-  { id: "installation", label: "Installation" },
-  { id: "env", label: "Environment" },
-  { id: "file-router", label: "File Router" },
-  { id: "route-handler", label: "Route Handler" },
-  { id: "file-serving", label: "File Serving" },
-  { id: "react", label: "React Components" },
-  { id: "hook", label: "useUploadX Hook" },
-  { id: "server-api", label: "Server API" },
-  { id: "http-api", label: "HTTP API" },
-  { id: "cli", label: "CLI" },
-];
+function Callout({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="my-6 flex gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900/50">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="mt-0.5 h-4 w-4 shrink-0 text-red-500"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4M12 8h.01" />
+      </svg>
+      <div>
+        <p className="font-medium text-zinc-950 dark:text-white">{title}</p>
+        <div className="mt-1 leading-6 text-zinc-600 dark:text-zinc-400">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Card({ href, title, children }: { href: string; title: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      className="group block rounded-xl border border-zinc-200 bg-white p-4 transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/40 dark:hover:border-zinc-700 dark:hover:bg-zinc-900"
+    >
+      <p className="text-sm font-medium text-zinc-950 dark:text-white">{title}</p>
+      <p className="mt-1 text-sm leading-6 text-zinc-500 dark:text-zinc-400">{children}</p>
+    </a>
+  );
+}
 
 // ── Full page as Markdown (used by the "Copy page" button) ──────────────────
 
 const PAGE_MARKDOWN = `# Getting Started
 
 Integrate file uploads into your Next.js app in minutes.
+
+UploadX is an open-source, self-hostable alternative to UploadThing. You declare a file router on
+your server, mount it as a route handler, and render a React component on the client. Files go
+straight from the browser to storage — MinIO or AWS S3 — through presigned URLs.
 
 ## 1. Installation
 
@@ -99,8 +127,23 @@ UPLOADX_TOKEN=upx_live_your_token_here
 UPLOADX_URL=https://uploadx.crafter.run
 \`\`\`
 
-That's it — no MinIO or storage configuration needed. The SDK automatically fetches connection
-details from the dashboard.
+That's it — no MinIO or storage configuration needed. In this hosted mode the SDK never receives
+storage credentials: the dashboard signs upload and download URLs for the token's app only.
+
+### Self-hosting
+
+To talk to your own MinIO (or another S3-compatible store) directly, set the \`MINIO_*\`
+variables instead. When they are present the SDK uses them rather than the hosted mode.
+
+\`\`\`bash
+# .env.local
+MINIO_ENDPOINT=localhost
+MINIO_PORT=9000
+MINIO_USE_SSL=false
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=minioadmin
+MINIO_BUCKET=uploadx
+\`\`\`
 
 ## 3. Define a File Router
 
@@ -183,7 +226,7 @@ content type.
 
 ## 6. React Components
 
-Generate type-safe upload components bound to your file router:
+Generate upload components bound to your file router:
 
 \`\`\`ts
 // src/lib/uploadx-components.ts
@@ -222,7 +265,8 @@ drag-and-drop zone with a progress bar.
 
 ## 7. useUploadX Hook
 
-For full control, use the hook directly instead of the pre-built components:
+For full control, use the hook directly instead of the pre-built components. The first argument is
+the route name, typed against your router:
 
 \`\`\`tsx
 "use client";
@@ -231,8 +275,7 @@ import { useUploadX } from "@uploadx-sdk/react";
 import type { AppFileRouter } from "@/lib/uploadx";
 
 export function CustomUploader() {
-  const { startUpload, isUploading, progress } = useUploadX<AppFileRouter>({
-    endpoint: "imageUploader",
+  const { startUpload, isUploading, progress } = useUploadX<AppFileRouter>("imageUploader", {
     onClientUploadComplete: (files) => {
       console.log("Done:", files);
     },
@@ -325,7 +368,7 @@ it.
 
 ## 10. Command Line Interface
 
-Everything in this dashboard can also be driven from a terminal. Install the CLI globally — the
+Everything in the dashboard can also be driven from a terminal. Install the CLI globally — the
 command is \`uploadx\`:
 
 \`\`\`bash
@@ -374,23 +417,17 @@ npx skills@latest add crafter-station/uploadx --skill=uploadx
 Add \`--global\` to install it for every project rather than just the current one.
 `;
 
-// ── Copy the whole page as Markdown ─────────────────────────────────────────
+// ── Page actions ────────────────────────────────────────────────────────────
 
 function CopyPageButton() {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(PAGE_MARKDOWN);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }, []);
+  const { copied, copy } = useCopy(PAGE_MARKDOWN);
 
   return (
     <button
       type="button"
-      onClick={handleCopy}
+      onClick={copy}
       title="Copy the entire page as Markdown"
-      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+      className={actionClass}
     >
       <svg
         className="h-3.5 w-3.5"
@@ -411,7 +448,7 @@ function CopyPageButton() {
           </>
         )}
       </svg>
-      {copied ? "Copied!" : "Copy page"}
+      {copied ? "Copied" : "Copy page as Markdown"}
     </button>
   );
 }
@@ -420,77 +457,102 @@ function CopyPageButton() {
 
 export default function DocsPage() {
   return (
-    <div className="flex gap-10">
-      {/* Sticky sidebar nav */}
-      <nav className="hidden w-48 shrink-0 lg:block">
-        <div className="sticky top-6 space-y-1">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            On this page
-          </p>
-          {NAV.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              className="block rounded-md px-3 py-1.5 text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-            >
-              {item.label}
+    <DocShell>
+      <PageHeader
+        eyebrow="Getting started"
+        title="Add file uploads to your Next.js app"
+        description="Declare a file router on your server, mount it as a route handler, and render a React component on the client. About ten minutes end to end."
+        actions={
+          <>
+            <CopyPageButton />
+            <a href="/docs/api" className={actionClass}>
+              API reference
+              <ArrowUpRightIcon className="h-3.5 w-3.5" />
             </a>
-          ))}
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className={actionClass}>
+              <GitHubIcon className="h-3.5 w-3.5" />
+              GitHub
+            </a>
+          </>
+        }
+      />
+
+      <div className="text-[15px] text-zinc-600 dark:text-zinc-400">
+        <P>
+          UploadX is an open-source, self-hostable alternative to UploadThing. Files go straight
+          from the browser to storage (MinIO or AWS S3) through presigned URLs, while auth and
+          validation run on your server. Use the hosted instance at{" "}
+          <A href="https://uploadx.crafter.run">uploadx.crafter.run</A> with a single token, or
+          point the SDK at your own MinIO.
+        </P>
+        <div className="my-8 grid gap-3 sm:grid-cols-2">
+          <Card href="#installation" title="Quick start">
+            Install the packages and set one environment variable.
+          </Card>
+          <Card href="#file-router" title="File router">
+            Declare which files each route accepts and what runs after.
+          </Card>
+          <Card href="#react" title="React components">
+            UploadButton, UploadDropzone and the useUploadX hook.
+          </Card>
+          <Card href="#cli" title="Command line">
+            Apps, tokens and files from a terminal, CI or a coding agent.
+          </Card>
         </div>
-      </nav>
+      </div>
 
-      {/* Content */}
-      <div className="min-w-0 max-w-3xl flex-1">
-        <div className="mb-8 flex items-start justify-between gap-4">
-          <div>
-            <h1 className="mb-2 text-2xl font-bold text-zinc-900 dark:text-zinc-100">
-              Getting Started
-            </h1>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              Integrate file uploads into your Next.js app in minutes.
-            </p>
-          </div>
-          <CopyPageButton />
-        </div>
+      {/* ── Installation ─────────────────────────────────────────────── */}
+      <Section id="installation" title="Installation">
+        <P>Install the SDK and React components in your Next.js project:</P>
+        <CodeBlock lang="bash" code="bun add @uploadx-sdk/core @uploadx-sdk/react" />
+        <P>Or with npm / pnpm:</P>
+        <CodeBlock lang="bash" code="npm install @uploadx-sdk/core @uploadx-sdk/react" />
+      </Section>
 
-        {/* ── 1. Installation ──────────────────────────────────────────── */}
-        <Section id="installation" title="1. Installation">
-          <p className="mb-2">Install the SDK and React components in your Next.js project:</p>
-          <CodeBlock code="bun add @uploadx-sdk/core @uploadx-sdk/react" />
-          <p>Or with npm / pnpm:</p>
-          <CodeBlock code="npm install @uploadx-sdk/core @uploadx-sdk/react" />
-        </Section>
-
-        {/* ── 2. Environment ───────────────────────────────────────────── */}
-        <Section id="env" title="2. Environment Setup">
-          <p className="mb-2">
-            Create a{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              .env.local
-            </code>{" "}
-            file with your API token and the dashboard URL. You can generate a token from the{" "}
-            <strong>Tokens</strong> page of your app.
-          </p>
-          <CodeBlock
-            filename=".env.local"
-            code={`UPLOADX_TOKEN=upx_live_your_token_here
+      {/* ── Environment ──────────────────────────────────────────────── */}
+      <Section id="env" title="Environment">
+        <P>
+          Create a <C>.env.local</C> file with your API token and the dashboard URL. You can
+          generate a token from the{" "}
+          <strong className="text-zinc-950 dark:text-white">Tokens</strong> page of your app.
+        </P>
+        <CodeBlock
+          filename=".env.local"
+          code={`UPLOADX_TOKEN=upx_live_your_token_here
 UPLOADX_URL=https://uploadx.crafter.run`}
-          />
-          <p>
-            That&apos;s it — no MinIO or storage configuration needed. The SDK automatically fetches
-            connection details from the dashboard.
-          </p>
-        </Section>
+        />
+        <P>
+          That&apos;s it — no MinIO or storage configuration needed. In this hosted mode the SDK
+          never receives storage credentials: the dashboard signs upload and download URLs for the
+          token&apos;s app only.
+        </P>
+        <H3>Self-hosting</H3>
+        <P>
+          To talk to your own MinIO (or another S3-compatible store) directly, set the{" "}
+          <C>MINIO_*</C> variables instead. When they are present the SDK uses them rather than the
+          hosted mode.
+        </P>
+        <CodeBlock
+          filename=".env.local"
+          code={`MINIO_ENDPOINT=localhost
+MINIO_PORT=9000
+MINIO_USE_SSL=false
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=minioadmin
+MINIO_BUCKET=uploadx`}
+        />
+      </Section>
 
-        {/* ── 3. File Router ───────────────────────────────────────────── */}
-        <Section id="file-router" title="3. Define a File Router">
-          <p className="mb-2">
-            A <strong>File Router</strong> declares what files your app accepts. Each route
-            specifies file types, size limits, and what happens after upload.
-          </p>
-          <CodeBlock
-            filename="src/lib/uploadx.ts"
-            code={`import { createUploadx } from "@uploadx-sdk/core/server";
+      {/* ── File Router ──────────────────────────────────────────────── */}
+      <Section id="file-router" title="Define a file router">
+        <P>
+          A <strong className="text-zinc-950 dark:text-white">file router</strong> declares what
+          files your app accepts. Each route specifies file types, size limits, and what happens
+          after upload.
+        </P>
+        <CodeBlock
+          filename="src/lib/uploadx.ts"
+          code={`import { createUploadx } from "@uploadx-sdk/core/server";
 import type { FileRouter } from "@uploadx-sdk/core/server";
 
 const f = createUploadx();
@@ -516,118 +578,91 @@ export const fileRouter = {
 } satisfies FileRouter;
 
 export type AppFileRouter = typeof fileRouter;`}
-          />
-          <p className="mt-3">
-            <strong>File types:</strong>{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              image
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              video
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              audio
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              pdf
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              text
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              blob
-            </code>{" "}
-            (any). Size limits:{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              &quot;4MB&quot;
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              &quot;512KB&quot;
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              &quot;1GB&quot;
-            </code>
-            .
-          </p>
-        </Section>
+        />
+        <div className="my-6 overflow-hidden rounded-xl border border-zinc-200 text-sm dark:border-zinc-800">
+          <table className="w-full text-left">
+            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              <tr>
+                <th className="w-32 bg-zinc-50 px-4 py-3 align-top font-medium text-zinc-950 dark:bg-zinc-900/60 dark:text-white">
+                  File types
+                </th>
+                <td className="px-4 py-3 leading-7">
+                  <C>image</C> <C>video</C> <C>audio</C> <C>pdf</C> <C>text</C> <C>blob</C> (any)
+                </td>
+              </tr>
+              <tr>
+                <th className="bg-zinc-50 px-4 py-3 align-top font-medium text-zinc-950 dark:bg-zinc-900/60 dark:text-white">
+                  Size limits
+                </th>
+                <td className="px-4 py-3 leading-7">
+                  <C>&quot;4MB&quot;</C> <C>&quot;512KB&quot;</C> <C>&quot;1GB&quot;</C>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Section>
 
-        {/* ── 4. Route Handler ─────────────────────────────────────────── */}
-        <Section id="route-handler" title="4. Create the Route Handler">
-          <p className="mb-2">
-            Expose the file router as a Next.js API route. This handles presigned URL generation and
-            upload completion.
-          </p>
-          <CodeBlock
-            filename="src/app/api/uploadx/route.ts"
-            code={`import { createNextRouteHandler } from "@uploadx-sdk/core/next";
+      {/* ── Route Handler ────────────────────────────────────────────── */}
+      <Section id="route-handler" title="Create the route handler">
+        <P>
+          Expose the file router as a Next.js API route. This handles presigned URL generation and
+          upload completion.
+        </P>
+        <CodeBlock
+          filename="src/app/api/uploadx/route.ts"
+          code={`import { createNextRouteHandler } from "@uploadx-sdk/core/next";
 import { fileRouter } from "@/lib/uploadx";
 
 export const { GET, POST } = createNextRouteHandler({
   router: fileRouter,
 });`}
-          />
-        </Section>
+        />
+      </Section>
 
-        {/* ── 5. File Serving ──────────────────────────────────────────── */}
-        <Section id="file-serving" title="5. File Serving (Public URLs)">
-          <p className="mb-2">
-            Serve uploaded files through permanent, public URLs — no expiring presigned links. Mount
-            a catch-all route that streams files directly from storage:
-          </p>
-          <CodeBlock
-            filename="src/app/api/uploadx/f/[...key]/route.ts"
-            code={`import { createNextFileServeHandler } from "@uploadx-sdk/core/next";
+      {/* ── File Serving ─────────────────────────────────────────────── */}
+      <Section id="file-serving" title="Serve files at public URLs">
+        <P>
+          Serve uploaded files through permanent, public URLs — no expiring presigned links. Mount a
+          catch-all route that streams files directly from storage:
+        </P>
+        <CodeBlock
+          filename="src/app/api/uploadx/f/[...key]/route.ts"
+          code={`import { createNextFileServeHandler } from "@uploadx-sdk/core/next";
 
 export const { GET } = createNextFileServeHandler();`}
-          />
-          <p className="mb-2 mt-4">Files are now accessible at stable URLs that never expire:</p>
-          <CodeBlock
-            code={`// Use in <img> tags, links, or anywhere you need a permanent URL
+        />
+        <P>Files are now accessible at stable URLs that never expire:</P>
+        <CodeBlock
+          lang="tsx"
+          code={`// Use in <img> tags, links, or anywhere you need a permanent URL
 <img src="/api/uploadx/f/abc123-photo.png" />
 
 // Or build the URL from a file key
 const publicUrl = \`/api/uploadx/f/\${file.key}\`;`}
-          />
-          <p className="mt-3">
-            The handler sets proper{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              Content-Type
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              ETag
-            </code>
-            , and{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              Cache-Control
-            </code>{" "}
-            headers automatically. Images display inline, PDFs render in the browser, and other
-            files are served with their original content type.
-          </p>
-        </Section>
+        />
+        <P>
+          The handler sets proper <C>Content-Type</C>, <C>ETag</C>, and <C>Cache-Control</C> headers
+          automatically. Images display inline, PDFs render in the browser, and other files are
+          served with their original content type.
+        </P>
+      </Section>
 
-        {/* ── 6. React Components ──────────────────────────────────────── */}
-        <Section id="react" title="6. React Components">
-          <p className="mb-2">Generate type-safe upload components bound to your file router:</p>
-          <CodeBlock
-            filename="src/lib/uploadx-components.ts"
-            code={`import { generateUploadButton, generateUploadDropzone } from "@uploadx-sdk/react";
+      {/* ── React Components ─────────────────────────────────────────── */}
+      <Section id="react" title="React components">
+        <P>Generate upload components bound to your file router:</P>
+        <CodeBlock
+          filename="src/lib/uploadx-components.ts"
+          code={`import { generateUploadButton, generateUploadDropzone } from "@uploadx-sdk/react";
 import type { AppFileRouter } from "./uploadx";
 
 export const UploadButton = generateUploadButton<AppFileRouter>();
 export const UploadDropzone = generateUploadDropzone<AppFileRouter>();`}
-          />
-          <p className="mb-2 mt-4">Then use them in any client component:</p>
-          <CodeBlock
-            filename="src/app/page.tsx"
-            code={`"use client";
+        />
+        <P>Then use them in any client component:</P>
+        <CodeBlock
+          filename="src/app/page.tsx"
+          code={`"use client";
 
 import { UploadDropzone } from "@/lib/uploadx-components";
 
@@ -644,27 +679,30 @@ export default function Home() {
     />
   );
 }`}
-          />
-          <p className="mt-3">
-            <strong>UploadButton</strong> renders a simple button with a hidden file input.{" "}
-            <strong>UploadDropzone</strong> renders a drag-and-drop zone with a progress bar.
-          </p>
-        </Section>
+        />
+        <P>
+          <strong className="text-zinc-950 dark:text-white">UploadButton</strong> renders a simple
+          button with a hidden file input.{" "}
+          <strong className="text-zinc-950 dark:text-white">UploadDropzone</strong> renders a
+          drag-and-drop zone with a progress bar.
+        </P>
+      </Section>
 
-        {/* ── 7. useUploadX Hook ───────────────────────────────────────── */}
-        <Section id="hook" title="7. useUploadX Hook">
-          <p className="mb-2">
-            For full control, use the hook directly instead of the pre-built components:
-          </p>
-          <CodeBlock
-            code={`"use client";
+      {/* ── useUploadX Hook ──────────────────────────────────────────── */}
+      <Section id="hook" title="useUploadX hook">
+        <P>
+          For full control, use the hook directly instead of the pre-built components. The first
+          argument is the route name, typed against your router:
+        </P>
+        <CodeBlock
+          filename="src/components/custom-uploader.tsx"
+          code={`"use client";
 
 import { useUploadX } from "@uploadx-sdk/react";
 import type { AppFileRouter } from "@/lib/uploadx";
 
 export function CustomUploader() {
-  const { startUpload, isUploading, progress } = useUploadX<AppFileRouter>({
-    endpoint: "imageUploader",
+  const { startUpload, isUploading, progress } = useUploadX<AppFileRouter>("imageUploader", {
     onClientUploadComplete: (files) => {
       console.log("Done:", files);
     },
@@ -683,36 +721,20 @@ export function CustomUploader() {
     </div>
   );
 }`}
-          />
-          <p className="mt-3">
-            The hook returns:{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              startUpload
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              isUploading
-            </code>
-            ,{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              progress
-            </code>{" "}
-            (0-100), and{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              routeConfig
-            </code>{" "}
-            (file type constraints).
-          </p>
-        </Section>
+        />
+        <P>
+          The hook returns <C>startUpload</C>, <C>isUploading</C>, <C>progress</C> (0-100), and{" "}
+          <C>routeConfig</C> (file type constraints).
+        </P>
+      </Section>
 
-        {/* ── 8. Server API ────────────────────────────────────────────── */}
-        <Section id="server-api" title="8. Server-side API">
-          <p className="mb-2">
-            Use <strong>UploadxAPI</strong> on the server to list, delete, or generate download URLs
-            for files:
-          </p>
-          <CodeBlock
-            code={`import { UploadxAPI } from "@uploadx-sdk/core/server";
+      {/* ── Server API ───────────────────────────────────────────────── */}
+      <Section id="server-api" title="Server-side API">
+        <P>
+          Use <C>UploadxAPI</C> on the server to list, delete, or generate download URLs for files:
+        </P>
+        <CodeBlock
+          code={`import { UploadxAPI } from "@uploadx-sdk/core/server";
 
 // Create instance (auto-fetches config from dashboard via token)
 const api = await UploadxAPI.create();
@@ -725,11 +747,11 @@ const url = await api.generateSignedURL("file-key", 3600);
 
 // Delete files
 await api.deleteFiles(["file-key-1", "file-key-2"]);`}
-          />
-          <p className="mt-3">Example: create an API route for file management in your app:</p>
-          <CodeBlock
-            filename="src/app/api/files/route.ts"
-            code={`import { NextResponse } from "next/server";
+        />
+        <P>Example: create an API route for file management in your app:</P>
+        <CodeBlock
+          filename="src/app/api/files/route.ts"
+          code={`import { NextResponse } from "next/server";
 import { UploadxAPI } from "@uploadx-sdk/core/server";
 
 let api: UploadxAPI | null = null;
@@ -748,18 +770,19 @@ export async function DELETE(request: Request) {
   await (await getApi()).deleteFiles(keys);
   return NextResponse.json({ ok: true });
 }`}
-          />
-        </Section>
+        />
+      </Section>
 
-        {/* ── 9. HTTP API ──────────────────────────────────────────────── */}
-        <Section id="http-api" title="9. HTTP API">
-          <p className="mb-2">
-            Everything the SDK does goes through a plain HTTP API you can call yourself — from a
-            backend, a script, or any language without an UploadX SDK. Authenticate with an API
-            token as a Bearer header:
-          </p>
-          <CodeBlock
-            code={`# List files for the app the token belongs to
+      {/* ── HTTP API ─────────────────────────────────────────────────── */}
+      <Section id="http-api" title="HTTP API">
+        <P>
+          Everything the SDK does goes through a plain HTTP API you can call yourself — from a
+          backend, a script, or any language without an UploadX SDK. Authenticate with an API token
+          as a Bearer header:
+        </P>
+        <CodeBlock
+          lang="bash"
+          code={`# List files for the app the token belongs to
 curl https://uploadx.crafter.run/api/files \\
   -H "Authorization: Bearer $UPLOADX_TOKEN"
 
@@ -768,113 +791,91 @@ curl -X DELETE https://uploadx.crafter.run/api/files \\
   -H "Authorization: Bearer $UPLOADX_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"keys":["1712345678901-photo.png"]}'`}
-          />
-          <p className="mb-4 mt-4">
-            The full reference — every endpoint, schema, and response, with a built-in request
-            playground — lives at{" "}
-            <a
-              href="/docs/api"
-              className="font-medium text-zinc-900 underline underline-offset-2 dark:text-zinc-100"
-            >
-              /docs/api
-            </a>
-            . The OpenAPI document itself is served from{" "}
-            <a
-              href="/api/openapi"
-              className="font-medium text-zinc-900 underline underline-offset-2 dark:text-zinc-100"
-            >
-              /api/openapi
-            </a>{" "}
-            if you want to generate a client from it.
-          </p>
-          <a
-            href="/docs/api"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700"
-          >
-            Open the API Reference
-            <svg
-              className="h-3.5 w-3.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14" />
-              <path d="m12 5 7 7-7 7" />
-            </svg>
-          </a>
-        </Section>
+        />
+        <P>
+          The full reference — every endpoint, schema, and response, with a built-in request
+          playground — lives at <A href="/docs/api">/docs/api</A>. The OpenAPI document itself is
+          served from <A href="/api/openapi">/api/openapi</A> if you want to generate a client from
+          it.
+        </P>
+        <a
+          href="/docs/api"
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800 active:scale-[0.98] dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+        >
+          Open the API reference
+          <ArrowUpRightIcon className="h-3.5 w-3.5" />
+        </a>
+      </Section>
 
-        {/* ── 10. CLI ──────────────────────────────────────────────────── */}
-        <Section id="cli" title="10. Command Line Interface">
-          <p className="mb-2">
-            Everything in this dashboard can also be driven from a terminal. Install the CLI
-            globally — the command is{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              uploadx
-            </code>
-            :
-          </p>
-          <CodeBlock code="npm install -g @uploadx-sdk/cli" />
-          <p className="mb-2">Or run it without installing:</p>
-          <CodeBlock code="npx @uploadx-sdk/cli --help" />
-
-          <p className="mb-2 mt-4">
-            Sign in once per machine. The CLI prints a code, you approve it in a browser — the
-            browser does not have to be on the same machine, so this works over SSH:
-          </p>
-          <CodeBlock
-            code={`uploadx login
+      {/* ── CLI ──────────────────────────────────────────────────────── */}
+      <Section id="cli" title="Command line interface">
+        <P>
+          Everything in the dashboard can also be driven from a terminal. Install the CLI globally —
+          the command is <C>uploadx</C>:
+        </P>
+        <CodeBlock lang="bash" code="npm install -g @uploadx-sdk/cli" />
+        <P>Or run it without installing:</P>
+        <CodeBlock lang="bash" code="npx @uploadx-sdk/cli --help" />
+        <P>
+          Sign in once per machine. The CLI prints a code, you approve it in a browser — the browser
+          does not have to be on the same machine, so this works over SSH:
+        </P>
+        <CodeBlock
+          lang="bash"
+          code={`uploadx login
 
 # Point a project at an app, then upload
 uploadx init
 uploadx files upload ./dist --recursive --prefix build/`}
-          />
-
-          <p className="mb-2 mt-4">Day-to-day commands:</p>
-          <CodeBlock
-            code={`uploadx apps list                      # every app in your org
+        />
+        <P>Day-to-day commands:</P>
+        <CodeBlock
+          lang="bash"
+          code={`uploadx apps list                        # every app in your org
 uploadx tokens create "CI" --output-env  # mint a token straight into .env.local
 uploadx files list --search logo --json  # --json on any read command
 uploadx files delete <key> --yes`}
-          />
+        />
+        <Callout title="Running in CI">
+          There is no browser in CI, so set <C>UPLOADX_TOKEN</C> to an app token instead — the same
+          one the SDK uses. That covers the <C>files</C> commands.
+        </Callout>
 
-          <p className="mt-3">
-            In CI there is no browser, so set{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              UPLOADX_TOKEN
-            </code>{" "}
-            to an app token instead — the same one the SDK uses. That covers the{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              files
-            </code>{" "}
-            commands.
-          </p>
+        <H3>Teaching a coding agent to use it</H3>
+        <P>
+          If you work with Claude Code, Cursor or another agent, install the UploadX skill. It
+          teaches the agent the commands, the two authentication modes, and the fact that{" "}
+          <C>uploadx login</C> needs a human — so it asks you instead of hanging on a device code:
+        </P>
+        <CodeBlock
+          lang="bash"
+          code="npx skills@latest add crafter-station/uploadx --skill=uploadx"
+        />
+        <P>
+          Add <C>--global</C> to install it for every project rather than just the current one.
+        </P>
+      </Section>
 
-          <h3 className="mb-2 mt-6 text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Teaching a coding agent to use it
-          </h3>
-          <p className="mb-2">
-            If you work with Claude Code, Cursor or another agent, install the UploadX skill. It
-            teaches the agent the commands, the two authentication modes, and the fact that{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              uploadx login
-            </code>{" "}
-            needs a human — so it asks you instead of hanging on a device code:
-          </p>
-          <CodeBlock code="npx skills@latest add crafter-station/uploadx --skill=uploadx" />
-          <p className="mt-3">
-            Add{" "}
-            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-mono text-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
-              --global
-            </code>{" "}
-            to install it for every project rather than just the current one.
-          </p>
-        </Section>
+      <div className="mt-6 grid gap-3 border-t border-zinc-200 pt-8 sm:grid-cols-2 dark:border-zinc-800">
+        <div className="hidden sm:block" />
+        <NextPageLink
+          href="/docs/migracion-s3"
+          label="Migración a S3"
+          description="Moving hosted apps from MinIO to AWS S3 (in Spanish)."
+        />
       </div>
-    </div>
+      <p className="mt-10 text-sm text-zinc-500">
+        Something unclear or wrong?{" "}
+        <a
+          href={`${GITHUB_URL}/issues`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-zinc-700 underline underline-offset-2 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+        >
+          Open an issue on GitHub
+        </a>
+        .
+      </p>
+    </DocShell>
   );
 }

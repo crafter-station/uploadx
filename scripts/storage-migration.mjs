@@ -10,6 +10,9 @@ import { Client } from "minio";
  *                       └──rollback──▶ minio
  *
  *   status              every app: where it lives, its SDK, whether it is ready
+ *   sync <app>          mirror the app's MinIO bucket into S3 without moving it:
+ *                       the app stays on MinIO and old SDKs keep working. Run it
+ *                       as often as you like; `start` then only copies the delta
  *   check <app>         is this app ready to move? (exit 1 if not)
  *   start <app>         readiness check, copy MinIO → S3, then `migrating`:
  *                       new files go to S3, reads fall back to MinIO
@@ -32,7 +35,8 @@ import { Client } from "minio";
  *   machine (the dashboard's own key may not: it is limited to the VPS IP):
  *     eval "$(aws configure export-credentials --profile <admin> --format env)"
  *
- * Nothing is deleted except by `finalize --yes`, and only after verification.
+ * Nothing is deleted from MinIO except by `finalize --yes`, and only after
+ * verification. `sync` deletes S3 copies of files the app deleted from MinIO.
  */
 import pg from "pg";
 
@@ -140,10 +144,19 @@ async function copy(from, fromBucket, fromName, to, toBucket, toName) {
   return stat.size;
 }
 
-/** Copy every MinIO object of the app that S3 lacks (or holds at another size). */
+/** Whether S3's copy is missing or stale: another size, or overwritten in MinIO since. */
+function staleInS3(o, copy) {
+  return (
+    !copy ||
+    copy.size !== o.size ||
+    new Date(o.lastModified).getTime() > new Date(copy.lastModified).getTime()
+  );
+}
+
+/** Copy every MinIO object of the app that S3 lacks or holds stale. */
 async function copyToS3(app) {
   const [objects, inS3] = await Promise.all([listMinio(app), listS3(app)]);
-  const todo = objects.filter((o) => inS3.get(o.name)?.size !== o.size);
+  const todo = objects.filter((o) => staleInS3(o, inS3.get(o.name)));
   let bytes = 0;
   const failures = [];
   await pool(todo, async (o) => {
@@ -313,6 +326,30 @@ async function check(app) {
   return r.ready;
 }
 
+/**
+ * Keep an S3 copy of an app that still lives in MinIO. While the app is
+ * `minio`, its S3 prefix is only ever written here, so it is safe to make it an
+ * exact mirror: copies of files deleted from MinIO are deleted too.
+ */
+async function sync(app) {
+  if (app.storage !== "minio") fail(`${app.name} is ${app.storage}; sync is for apps on MinIO.`);
+  console.log(`• ${app.name}: mirroring MinIO → S3 (the app stays on MinIO)`);
+  const copied = await copyToS3(app);
+  const [objects, inS3] = await Promise.all([listMinio(app), listS3(app)]);
+  const live = new Set(objects.map((o) => o.name));
+  const gone = [...inS3.keys()].filter((key) => !live.has(key));
+  for (let i = 0; i < gone.length; i += 1000) {
+    await s3.removeObjects(
+      s3Bucket,
+      gone.slice(i, i + 1000).map((key) => `${app.bucket_name}/${key}`),
+    );
+  }
+  if (gone.length > 0) console.log(`  removed ${gone.length} S3 copies of files deleted in MinIO`);
+  const bytes = objects.reduce((sum, o) => sum + o.size, 0);
+  console.log(`• S3 mirrors ${objects.length} objects (${gb(bytes)}).`);
+  return copied;
+}
+
 async function start(app) {
   if (app.storage !== "minio") fail(`${app.name} is already ${app.storage}.`);
   const r = readiness(app);
@@ -385,11 +422,12 @@ await db.connect();
 try {
   if (command === "status") {
     await status();
-  } else if (["check", "start", "verify", "finalize", "rollback"].includes(command)) {
+  } else if (["sync", "check", "start", "verify", "finalize", "rollback"].includes(command)) {
     const app = await findApp(target);
     if (command !== "check") connectS3();
     let ok = true;
     if (command === "check") ok = await check(app);
+    else if (command === "sync") ok = await sync(app);
     else if (command === "verify") ok = await verify(app);
     else if (command === "start") await start(app);
     else if (command === "finalize") await finalize(app);
@@ -397,7 +435,7 @@ try {
     process.exitCode = ok ? 0 : 1;
   } else {
     fail(
-      "Usage: storage-migration.mjs status | check|start|verify|finalize|rollback <app> [options]",
+      "Usage: storage-migration.mjs status | sync|check|start|verify|finalize|rollback <app> [options]",
     );
   }
 } finally {

@@ -128,6 +128,7 @@ minio ──start──▶ migrating ──finalize──▶ s3
 # from the repo root, with production DATABASE_URL, MINIO_* and S3_BUCKET/S3_REGION set
 eval "$(aws configure export-credentials --profile iamadmin-general --format env)"
 node scripts/storage-migration.mjs status          # every app, and what to do next
+node scripts/storage-migration.mjs sync relly      # any time: mirror MinIO into S3, app stays on MinIO
 node scripts/storage-migration.mjs check relly     # ready?
 node scripts/storage-migration.mjs start relly     # copy, then migrating
 node scripts/storage-migration.mjs verify relly    # any time; exit 1 = not yet

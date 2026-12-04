@@ -1,3 +1,4 @@
+import { CodeBlock, type CodeLang } from "@/components/site/code-block";
 import type { ReactNode } from "react";
 
 /**
@@ -18,7 +19,7 @@ function inline(text: string): ReactNode[] {
         return (
           <code
             key={key}
-            className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"
+            className="rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-px font-mono text-[0.85em] text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
           >
             {part.slice(1, -1)}
           </code>
@@ -40,7 +41,7 @@ function inline(text: string): ReactNode[] {
           <a
             key={key}
             href={link[2]}
-            className="text-red-600 underline underline-offset-2 dark:text-red-400"
+            className="font-medium text-zinc-950 underline decoration-zinc-300 underline-offset-[3px] transition hover:decoration-red-500 dark:text-white dark:decoration-zinc-700 dark:hover:decoration-red-400"
           >
             {inline(link[1])}
           </a>
@@ -48,6 +49,16 @@ function inline(text: string): ReactNode[] {
       }
       return part;
     });
+}
+
+/** Highlight only the fences that name a language we know; diagrams stay plain text. */
+function fenceLang(fence: string): CodeLang {
+  const lang = fence.slice(3).trim().toLowerCase();
+  if (lang === "ts" || lang === "typescript") return "ts";
+  if (lang === "tsx") return "tsx";
+  if (lang === "bash" || lang === "sh" || lang === "shell") return "bash";
+  if (lang === "env" || lang === "dotenv") return "env";
+  return "text";
 }
 
 export function slugify(text: string): string {
@@ -86,14 +97,7 @@ export function Markdown({ source }: { source: string }) {
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) body.push(lines[i++]);
       i++;
-      blocks.push(
-        <pre
-          key={key}
-          className="my-5 overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-300"
-        >
-          <code>{body.join("\n")}</code>
-        </pre>,
-      );
+      blocks.push(<CodeBlock key={key} lang={fenceLang(line)} code={body.join("\n")} />);
       continue;
     }
 
@@ -106,7 +110,7 @@ export function Markdown({ source }: { source: string }) {
         blocks.push(
           <h1
             key={key}
-            className="mb-3 text-3xl font-bold tracking-tight text-zinc-900 dark:text-white"
+            className="mb-3 text-[2rem] leading-tight font-semibold tracking-[-0.025em] text-balance text-zinc-950 dark:text-white"
           >
             {inline(text)}
           </h1>,
@@ -116,7 +120,7 @@ export function Markdown({ source }: { source: string }) {
           <h2
             key={key}
             id={slugify(text)}
-            className="mt-12 mb-4 scroll-mt-20 border-b border-zinc-200 pb-2 text-xl font-semibold text-zinc-900 dark:border-zinc-800 dark:text-zinc-100"
+            className="mt-12 mb-4 scroll-mt-20 text-2xl font-semibold tracking-[-0.02em] text-zinc-950 lg:scroll-mt-8 dark:text-white"
           >
             {inline(text)}
           </h2>,
@@ -125,7 +129,7 @@ export function Markdown({ source }: { source: string }) {
         blocks.push(
           <h3
             key={key}
-            className="mt-8 mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-100"
+            className="mt-8 mb-3 text-lg font-semibold tracking-[-0.01em] text-zinc-950 dark:text-white"
           >
             {inline(text)}
           </h3>,
@@ -141,10 +145,10 @@ export function Markdown({ source }: { source: string }) {
       blocks.push(
         <div
           key={key}
-          className="my-5 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800"
+          className="my-6 overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800"
         >
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-50 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+            <thead className="bg-zinc-50 text-zinc-950 dark:bg-zinc-900/60 dark:text-white">
               <tr>
                 {head.map((c) => (
                   <th key={c} className="px-4 py-2.5 font-semibold">
@@ -220,7 +224,7 @@ export function Markdown({ source }: { source: string }) {
       para.push(lines[i++].trim());
     }
     blocks.push(
-      <p key={key} className="my-4">
+      <p key={key} className="my-4 leading-7">
         {inline(para.join(" "))}
       </p>,
     );

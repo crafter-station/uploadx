@@ -46,15 +46,32 @@ body {
   color: #e4e4e7 !important;
 }
 
-/* sugar-high syntax highlighting tokens */
+/* sugar-high syntax highlighting tokens (light, then dark) */
 :root {
-  --sh-class: #4c97f8;
-  --sh-identifier: #d4d4d4;
-  --sh-sign: #8996a3;
-  --sh-property: #e879f9;
-  --sh-entity: #67cdcc;
-  --sh-jsxliterals: #6266d1;
-  --sh-string: #4ade80;
-  --sh-keyword: #f472b6;
-  --sh-comment: #6b7280;
+  --sh-class: #0550ae;
+  --sh-identifier: #1f2328;
+  --sh-sign: #6e7781;
+  --sh-property: #0550ae;
+  --sh-entity: #8250df;
+  --sh-jsxliterals: #1f2328;
+  --sh-string: #0a3069;
+  --sh-keyword: #cf222e;
+  --sh-comment: #6e7781;
+}
+
+.dark {
+  --sh-class: #79c0ff;
+  --sh-identifier: #e6edf3;
+  --sh-sign: #8b949e;
+  --sh-property: #79c0ff;
+  --sh-entity: #d2a8ff;
+  --sh-jsxliterals: #e6edf3;
+  --sh-string: #a5d6ff;
+  --sh-keyword: #ff7b72;
+  --sh-comment: #8b949e;
+}
+
+/* Bash lines rendered by the docs code blocks */
+.sh-bash-comment {
+  color: var(--sh-comment);
 }

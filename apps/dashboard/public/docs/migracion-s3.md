@@ -69,7 +69,9 @@ No se borra ningún dato de MinIO sin que S3 tenga una copia verificada de cada 
 2. Ningún SDK viejo pidió credenciales durante los últimos **7 días**. Cada pedido queda registrado, así que una instancia olvidada reinicia la cuenta.
 3. El cliente confirmó que desplegó la 0.4.0 en todos sus entornos.
 
-**Movimiento** (`start`). Copiamos todos los archivos de la app de MinIO a S3 y la pasamos a estado *migrando*. Desde ese momento los archivos nuevos van a S3, y las lecturas buscan primero en S3 y después en MinIO. Tu app no ve ningún archivo faltante ni tiene tiempo de corte.
+**Copia anticipada** (`sync`). Mucho antes del movimiento, ya mantenemos en S3 una copia de los archivos de cada app, al día con MinIO. Tu app sigue usando MinIO y nada cambia para ti; los datos simplemente existen en los dos lados hasta que no quede ningún SDK viejo.
+
+**Movimiento** (`start`). Copiamos lo que haya cambiado desde la última copia y pasamos la app a estado *migrando*. Desde ese momento los archivos nuevos van a S3, y las lecturas buscan primero en S3 y después en MinIO. Tu app no ve ningún archivo faltante ni tiene tiempo de corte.
 
 **Verificación** (`verify`). Se repite la copia de lo nuevo y se comprueba que:
 
