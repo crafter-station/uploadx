@@ -1,6 +1,6 @@
 import { appForCaller, resolveCaller } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ensureAppBucket, getMinioClient } from "@/lib/minio";
+import { provisionAppStorage, removeAppStorage } from "@/lib/storage";
 import { apps } from "@uploadx-sdk/core/db";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -51,8 +51,8 @@ export async function POST(request: Request) {
   // Generate bucket name from app name
   const bucketName = `uploadx-${name.toLowerCase().replace(/[^a-z0-9-]/g, "-")}-${crypto.randomUUID().slice(0, 8)}`;
 
-  // Create MinIO bucket
-  await ensureAppBucket(bucketName);
+  // New apps go to S3 when it is configured, otherwise get their own MinIO bucket
+  const storage = await provisionAppStorage(bucketName);
 
   // Create DB record
   const [app] = await db
@@ -61,6 +61,7 @@ export async function POST(request: Request) {
       teamId: caller.teamId,
       name: name.trim(),
       bucketName,
+      storage,
       storageLimit: storageLimit ?? null,
     })
     .returning();
@@ -117,24 +118,11 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "App not found" }, { status: 404 });
   }
 
-  // Remove all objects from the MinIO bucket, then remove the bucket
+  // Remove all of the app's objects, wherever they live, and its MinIO bucket
   try {
-    const minio = getMinioClient();
-    const objects = await new Promise<string[]>((resolve, reject) => {
-      const keys: string[] = [];
-      const stream = minio.listObjects(app.bucketName, "", true);
-      stream.on("data", (obj) => {
-        if (obj.name) keys.push(obj.name);
-      });
-      stream.on("end", () => resolve(keys));
-      stream.on("error", reject);
-    });
-    if (objects.length > 0) {
-      await minio.removeObjects(app.bucketName, objects);
-    }
-    await minio.removeBucket(app.bucketName);
+    await removeAppStorage(app);
   } catch {
-    // Bucket may not exist if MinIO is unreachable — continue with DB cleanup
+    // Storage may be unreachable or already empty — continue with DB cleanup
   }
 
   // Cascade deletes apiTokens + fileMetadata via FK constraints

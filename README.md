@@ -1,6 +1,6 @@
 # uploadx
 
-An open-source [UploadThing](https://docs.uploadthing.com) clone using MinIO for storage. Same API, fully self-hosted.
+An open-source [UploadThing](https://docs.uploadthing.com) clone. Same API; stores files in a self-hosted MinIO or in AWS S3.
 
 ## Monorepo Structure
 
@@ -13,6 +13,8 @@ uploadx/
 ├── apps/
 │   ├── dashboard/        # Next.js dashboard
 │   └── demo/             # Example app consuming the SDK
+├── infra/aws/            # Terraform: S3 + CloudFront + cost guard rails
+├── scripts/              # One-off tools (MinIO → S3 migration)
 └── docker-compose.yml    # MinIO + PostgreSQL local development
 ```
 
@@ -21,7 +23,7 @@ uploadx/
 - **Runtime**: Bun
 - **Build**: Turborepo + tsup
 - **Lint/Format**: Biome
-- **Storage**: MinIO (S3-compatible)
+- **Storage**: MinIO or any S3-compatible store; AWS S3 + CloudFront via [`infra/aws`](infra/aws/README.md)
 - **Framework**: Next.js (App Router)
 - **UI**: Tailwind CSS
 - **Auth** (dashboard): Clerk

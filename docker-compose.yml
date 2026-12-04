@@ -21,3 +21,16 @@ services:
       MINIO_USE_SSL: ${MINIO_USE_SSL}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_REGION: ${MINIO_REGION:-}
+      # Optional second store: AWS S3 (see infra/aws/README.md). When set, new
+      # apps are created in S3 and existing ones move over one at a time.
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      # Optional. Serve S3 downloads through CloudFront signed URLs.
+      CDN_URL: ${CDN_URL:-}
+      CDN_KEY_PAIR_ID: ${CDN_KEY_PAIR_ID:-}
+      CDN_PRIVATE_KEY: ${CDN_PRIVATE_KEY:-}
+      # "off" stops handing MinIO credentials to SDKs older than 0.4.0.
+      LEGACY_SDK_CREDENTIALS: ${LEGACY_SDK_CREDENTIALS:-}

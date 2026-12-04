@@ -1,18 +1,13 @@
-import type { Client } from "minio";
-import {
-  createMinioClient,
-  deleteObject,
-  deleteObjects,
-  ensureBucket,
-  generatePresignedGetUrl,
-  listObjects,
-} from "../minio/client";
+import { deleteObject, deleteObjects, listObjects } from "../minio/client";
 import type { UploadedFile, UploadxConfig } from "../shared/types";
 import { generateObjectKey } from "../shared/utils";
-import { resolveBucket, resolveMinioConfig, resolveMinioConfigAsync } from "./config";
+import { getHostedConfig, resolveMinioConfig } from "./config";
+import { type DirectStorage, type Storage, createDirectStorage, resolveStorage } from "./storage";
+
+type UploadInput = { name: string; data: Buffer | ReadableStream | string; type?: string };
 
 /**
- * Server-side API for managing files in MinIO.
+ * Server-side API for managing files.
  *
  * ```ts
  * // Direct mode (MINIO_* env vars set):
@@ -27,59 +22,77 @@ import { resolveBucket, resolveMinioConfig, resolveMinioConfigAsync } from "./co
  * ```
  */
 export class UploadxAPI {
-  private client: Client;
-  private bucket: string;
+  private storage: Storage;
 
+  /** Direct mode only. Use `UploadxAPI.create()` for hosted mode. */
   constructor(config?: UploadxConfig) {
-    const minioConfig = resolveMinioConfig(config?.minio);
-    this.client = createMinioClient(minioConfig);
-    this.bucket = resolveBucket(minioConfig);
+    this.storage = createDirectStorage(resolveMinioConfig(config?.minio));
   }
 
   /**
-   * Async factory for hosted mode (UPLOADX_TOKEN + UPLOADX_URL).
-   * Fetches MinIO config from the dashboard, then returns a ready-to-use instance.
+   * Factory that works in every mode: direct (explicit config or `MINIO_*`
+   * env vars) or hosted (`UPLOADX_TOKEN` + `UPLOADX_URL`).
    */
   static async create(config?: UploadxConfig): Promise<UploadxAPI> {
-    const minioConfig = await resolveMinioConfigAsync(config?.minio);
     const api = Object.create(UploadxAPI.prototype) as UploadxAPI;
-    api.client = createMinioClient(minioConfig);
-    api.bucket = resolveBucket(minioConfig);
+    api.storage = resolveStorage(config);
     return api;
   }
 
   /**
-   * Upload files directly to MinIO from the server side.
+   * Upload files from the server side.
    * Returns metadata for each uploaded file.
    */
-  async uploadFiles(
-    files: Array<{ name: string; data: Buffer | ReadableStream | string; type?: string }>,
-  ): Promise<UploadedFile[]> {
-    await ensureBucket(this.client, this.bucket);
+  async uploadFiles(files: UploadInput[]): Promise<UploadedFile[]> {
+    const results =
+      this.storage.mode === "direct"
+        ? await uploadDirect(this.storage, files)
+        : await this.uploadViaPresignedUrls(files);
 
+    await registerFilesWithDashboard(results);
+    return results;
+  }
+
+  private async uploadViaPresignedUrls(files: UploadInput[]): Promise<UploadedFile[]> {
     const results: UploadedFile[] = [];
     for (const file of files) {
       const key = generateObjectKey(file.name);
       const contentType = file.type ?? "application/octet-stream";
+      const size =
+        typeof file.data === "string"
+          ? Buffer.byteLength(file.data)
+          : file.data instanceof Buffer
+            ? file.data.length
+            : 0;
 
-      await this.client.putObject(this.bucket, key, file.data as Buffer, undefined, {
-        "Content-Type": contentType,
-      });
+      const [putUrl] = await this.storage.presignUpload([{ key, size, type: contentType }]);
+      const res = await fetch(
+        putUrl as string,
+        {
+          method: "PUT",
+          headers: { "Content-Type": contentType },
+          body: file.data as RequestInit["body"],
+          // Required by Node's fetch when the body is a stream.
+          ...(file.data instanceof ReadableStream ? { duplex: "half" } : {}),
+        } as RequestInit,
+      );
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(`Failed to upload "${file.name}": ${res.status} ${res.statusText} ${text}`);
+      }
 
-      const url = await generatePresignedGetUrl(this.client, this.bucket, key);
-      const stat = await this.client.statObject(this.bucket, key);
-
+      const [[stat], [url]] = await Promise.all([
+        this.storage.stat([key]),
+        this.storage.presignDownload([key]),
+      ]);
       results.push({
         key,
-        url,
+        url: url as string,
         name: file.name,
-        size: stat.size,
+        size: stat?.size ?? size,
         type: contentType,
       });
     }
-
-    await registerFilesWithDashboard(results);
-
     return results;
   }
 
@@ -89,7 +102,7 @@ export class UploadxAPI {
 
     const hosted = getHostedConfig();
     if (hosted) {
-      // Dashboard handles both DB and MinIO deletion
+      // Dashboard handles both DB and storage deletion
       const res = await fetch(`${hosted.url}/api/files`, {
         method: "DELETE",
         headers: {
@@ -105,10 +118,12 @@ export class UploadxAPI {
       return;
     }
 
+    if (this.storage.mode !== "direct") return;
+    const { client, bucket } = this.storage;
     if (keys.length === 1 && keys[0]) {
-      await deleteObject(this.client, this.bucket, keys[0]);
+      await deleteObject(client, bucket, keys[0]);
     } else if (keys.length > 1) {
-      await deleteObjects(this.client, this.bucket, keys);
+      await deleteObjects(client, bucket, keys);
     }
   }
 
@@ -132,50 +147,55 @@ export class UploadxAPI {
         files: Array<{ key: string; name: string; size: number; type: string }>;
       };
 
-      const results: UploadedFile[] = [];
-      for (const file of data.files) {
-        const url = await generatePresignedGetUrl(this.client, this.bucket, file.key);
-        results.push({
-          key: file.key,
-          url,
-          name: file.name,
-          size: file.size,
-          type: file.type,
-        });
-      }
-      return results;
+      const urls = await this.storage.presignDownload(data.files.map((f) => f.key));
+      return data.files.map((file, i) => ({
+        key: file.key,
+        url: urls[i] as string,
+        name: file.name,
+        size: file.size,
+        type: file.type,
+      }));
     }
 
-    const objects = await listObjects(this.client, this.bucket, prefix);
-    const results: UploadedFile[] = [];
-    for (const obj of objects) {
-      const url = await generatePresignedGetUrl(this.client, this.bucket, obj.name);
-      results.push({
-        key: obj.name,
-        url,
-        name: obj.name.split("/").pop() ?? obj.name,
-        size: obj.size,
-        type: "application/octet-stream",
-      });
-    }
-    return results;
+    if (this.storage.mode !== "direct") return [];
+    const objects = await listObjects(this.storage.client, this.storage.bucket, prefix);
+    const urls = await this.storage.presignDownload(objects.map((o) => o.name));
+    return objects.map((obj, i) => ({
+      key: obj.name,
+      url: urls[i] as string,
+      name: obj.name.split("/").pop() ?? obj.name,
+      size: obj.size,
+      type: "application/octet-stream",
+    }));
   }
 
-  /** Generate a presigned GET URL for a file. */
+  /** Generate a short-lived download URL for a file. */
   async generateSignedURL(key: string, expiresIn = 3600): Promise<string> {
-    return generatePresignedGetUrl(this.client, this.bucket, key, expiresIn);
+    const [url] = await this.storage.presignDownload([key], expiresIn);
+    return url as string;
   }
 }
 
-/**
- * Returns hosted-mode config (UPLOADX_TOKEN + UPLOADX_URL) or null if not set.
- * The URL has any trailing slash stripped.
- */
-function getHostedConfig(): { token: string; url: string } | null {
-  const token = process.env.UPLOADX_TOKEN;
-  const url = process.env.UPLOADX_URL;
-  if (!token || !url) return null;
-  return { token, url: url.replace(/\/$/, "") };
+/** Upload with the process's own storage credentials (direct mode). */
+async function uploadDirect(storage: DirectStorage, files: UploadInput[]): Promise<UploadedFile[]> {
+  const { client, bucket } = storage;
+  await storage.prepare();
+
+  const results: UploadedFile[] = [];
+  for (const file of files) {
+    const key = generateObjectKey(file.name);
+    const contentType = file.type ?? "application/octet-stream";
+
+    await client.putObject(bucket, key, file.data as Buffer, undefined, {
+      "Content-Type": contentType,
+    });
+
+    const [url] = await storage.presignDownload([key]);
+    const stat = await client.statObject(bucket, key);
+
+    results.push({ key, url: url as string, name: file.name, size: stat.size, type: contentType });
+  }
+  return results;
 }
 
 /**

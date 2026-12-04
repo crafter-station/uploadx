@@ -1,6 +1,6 @@
 import { type Caller, appForCaller, resolveCaller } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getMinioClient } from "@/lib/minio";
+import { removeObjects } from "@/lib/storage";
 import { fileMetadata } from "@uploadx-sdk/core/db";
 import { and, asc, count, desc, eq, inArray, like } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -114,8 +114,6 @@ export async function DELETE(request: Request) {
   if (!result.ok) return denied(result.failure);
   const { caller } = result;
 
-  const minio = getMinioClient();
-
   // Delete by storage key — the SDK and CLI path.
   if (keys?.length) {
     const app = await targetApp(caller, appId ?? null);
@@ -123,12 +121,10 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "appId required, or app not found" }, { status: 404 });
     }
 
-    for (const key of keys) {
-      try {
-        await minio.removeObject(app.bucketName, key);
-      } catch {
-        // Continue even if MinIO delete fails
-      }
+    try {
+      await removeObjects(app, keys);
+    } catch {
+      // Continue even if the storage delete fails
     }
 
     await db
@@ -154,9 +150,9 @@ export async function DELETE(request: Request) {
     if (!app) continue;
 
     try {
-      await minio.removeObject(app.bucketName, file.key);
+      await removeObjects(app, [file.key]);
     } catch {
-      // Continue even if MinIO delete fails
+      // Continue even if the storage delete fails
     }
 
     await db.delete(fileMetadata).where(eq(fileMetadata.id, id));

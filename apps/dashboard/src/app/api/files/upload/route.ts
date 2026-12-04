@@ -1,6 +1,6 @@
 import { type Caller, appForCaller, resolveCaller } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getMinioClient } from "@/lib/minio";
+import { presignUpload } from "@/lib/storage";
 import { fileMetadata } from "@uploadx-sdk/core/db";
 import { NextResponse } from "next/server";
 
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "appId required, or app not found" }, { status: 404 });
   }
 
-  // Phase 2: register files in DB after client uploaded them to MinIO
+  // Phase 2: register files in DB after client uploaded them to storage
   if (body.action === "complete") {
     const files = body.files as CompleteFile[];
     const inserted = await db
@@ -80,15 +80,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ files: inserted });
   }
 
-  // Phase 1: generate presigned PUT URLs so client uploads directly to MinIO
+  // Phase 1: generate presigned PUT URLs so client uploads directly to storage
   const files = body.files as FileInfo[];
   const prefix = typeof body.prefix === "string" ? body.prefix : undefined;
-  const client = getMinioClient();
 
   const uploads = await Promise.all(
     files.map(async (file) => {
       const key = buildKey(prefix, file);
-      const presignedUrl = await client.presignedPutObject(app.bucketName, key, 3600);
+      const presignedUrl = await presignUpload(app, key, 3600);
       return { key, name: file.name, size: file.size, type: file.type, presignedUrl };
     }),
   );

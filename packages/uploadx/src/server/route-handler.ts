@@ -1,10 +1,3 @@
-import {
-  createMinioClient,
-  ensureBucket,
-  generatePresignedGetUrl,
-  generatePresignedPutUrl,
-  verifyObjectExists,
-} from "../minio/client";
 import { UploadxError } from "../shared/errors";
 import type {
   FileRouteInput,
@@ -15,7 +8,8 @@ import type {
   UploadxConfig,
 } from "../shared/types";
 import { generateObjectKey } from "../shared/utils";
-import { resolveBucket, resolveMinioConfigAsync } from "./config";
+import { getHostedConfig } from "./config";
+import { resolveStorage } from "./storage";
 import { uploadSessions } from "./upload-session";
 import { validateFiles } from "./validation";
 
@@ -60,7 +54,7 @@ export const createRouteHandler = (handlerConfig: RouteHandlerConfig) => {
      * POST — two actions distinguished by `?action=` query param:
      *
      * - `action=upload`: run middleware, validate files, generate presigned PUT URLs
-     * - `action=complete`: verify files in MinIO, run onUploadComplete
+     * - `action=complete`: verify files in storage, run onUploadComplete
      */
     POST: async (req: Request): Promise<Response> => {
       const url = new URL(req.url);
@@ -126,19 +120,26 @@ async function handleUpload(
   validateFiles(files, route.config);
 
   // 4. Generate presigned PUT URLs
-  const minioConfig = await resolveMinioConfigAsync(config?.minio);
-  const client = createMinioClient(minioConfig);
-  const bucket = resolveBucket(minioConfig);
-  await ensureBucket(client, bucket);
+  const storage = resolveStorage(config);
+  await storage.prepare();
 
-  const presignedUrls = await Promise.all(
-    files.map(async (file) => {
-      const key = generateObjectKey(file.name);
-      const url = await generatePresignedPutUrl(client, bucket, key);
-      const fileUrl = await generatePresignedGetUrl(client, bucket, key);
-      return { url, key, name: file.name, fileUrl };
-    }),
-  );
+  const targets = files.map((file) => ({
+    key: generateObjectKey(file.name),
+    size: file.size,
+    type: file.type,
+  }));
+  const keys = targets.map((t) => t.key);
+  const [uploadUrls, downloadUrls] = await Promise.all([
+    storage.presignUpload(targets),
+    storage.presignDownload(keys),
+  ]);
+
+  const presignedUrls = files.map((file, i) => ({
+    url: uploadUrls[i] as string,
+    key: keys[i] as string,
+    name: file.name,
+    fileUrl: downloadUrls[i] as string,
+  }));
 
   // 5. Store session for later completion
   const sessionFiles = presignedUrls.map((p, i) => {
@@ -191,32 +192,34 @@ async function handleComplete(
     throw new UploadxError("UPLOAD_FAILED", "Session route mismatch");
   }
 
-  // 3. Verify files exist in MinIO
-  const minioConfig = await resolveMinioConfigAsync(config?.minio);
-  const client = createMinioClient(minioConfig);
-  const bucket = resolveBucket(minioConfig);
-
-  const uploadedFiles: UploadedFile[] = [];
-  for (const key of fileKeys) {
+  // 3. Verify files exist in storage
+  const sessionFiles = fileKeys.map((key) => {
     const sessionFile = session.files.find((f) => f.key === key);
     if (!sessionFile) {
       throw new UploadxError("FILE_NOT_FOUND", `File key "${key}" not found in session`);
     }
+    return sessionFile;
+  });
 
-    const objStat = await verifyObjectExists(client, bucket, key);
+  const storage = resolveStorage(config);
+  const [stats, fileUrls] = await Promise.all([
+    storage.stat(fileKeys),
+    storage.presignDownload(fileKeys),
+  ]);
+
+  const uploadedFiles: UploadedFile[] = sessionFiles.map((sessionFile, i) => {
+    const objStat = stats[i];
     if (!objStat) {
-      throw new UploadxError("FILE_NOT_FOUND", `File "${key}" not found in storage`);
+      throw new UploadxError("FILE_NOT_FOUND", `File "${sessionFile.key}" not found in storage`);
     }
-
-    const fileUrl = await generatePresignedGetUrl(client, bucket, key);
-    uploadedFiles.push({
-      key,
-      url: fileUrl,
+    return {
+      key: sessionFile.key,
+      url: fileUrls[i] as string,
       name: sessionFile.name,
       size: objStat.size,
       type: sessionFile.type,
-    });
-  }
+    };
+  });
 
   // 4. Run onUploadComplete for each file
   const serverDataResults: unknown[] = [];
@@ -229,15 +232,14 @@ async function handleComplete(
   }
 
   // 5. Register files with dashboard in hosted mode
-  const uploadxToken = process.env.UPLOADX_TOKEN;
-  const uploadxUrl = process.env.UPLOADX_URL;
-  if (uploadxToken && uploadxUrl) {
+  const hosted = getHostedConfig();
+  if (hosted) {
     try {
-      const res = await fetch(`${uploadxUrl.replace(/\/$/, "")}/api/files`, {
+      const res = await fetch(`${hosted.url}/api/files`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          token: uploadxToken,
+          token: hosted.token,
           files: uploadedFiles.map((f) => ({
             key: f.key,
             name: f.name,

@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+aws_profile         = "iamadmin-general"
+allowed_account_ids = ["123456789012"]
+
+# Public egress IP of the VPS that runs the dashboard.
+server_ips = ["203.0.113.10/32"]
+
+alert_emails = ["you@example.com"]
+
+# monthly_budget_usd = 5
+# kill_switch_usd    = 25

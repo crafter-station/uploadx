@@ -1,6 +1,6 @@
 import { appForCaller, resolveCaller } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getMinioClient } from "@/lib/minio";
+import { presignDownload } from "@/lib/storage";
 import { fileMetadata } from "@uploadx-sdk/core/db";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -31,8 +31,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  const client = getMinioClient();
-  const url = await client.presignedGetObject(app.bucketName, file.key, 3600);
+  const url = await presignDownload(app, file.key, 3600);
 
   return NextResponse.json({ url });
 }

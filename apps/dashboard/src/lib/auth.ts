@@ -160,8 +160,14 @@ async function resolveOrgForUser(
   return { ok: true, org: { id: only.id, name: only.name } };
 }
 
+/** How stale `lastUsedAt` may get before a request refreshes it. */
+const LAST_USED_RESOLUTION_MS = 60_000;
+
 /**
  * Look up an app-scoped SDK token and mark it used.
+ *
+ * The SDK calls the dashboard on every file it serves, so `lastUsedAt` is
+ * written at most once a minute per token rather than on every request.
  */
 async function resolveAppToken(token: string): Promise<ResolveResult> {
   const record = await db.query.apiTokens.findFirst({
@@ -170,7 +176,10 @@ async function resolveAppToken(token: string): Promise<ResolveResult> {
 
   if (!record) return fail(401, "Invalid token");
 
-  await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, record.id));
+  const now = new Date();
+  if (!record.lastUsedAt || now.getTime() - record.lastUsedAt.getTime() > LAST_USED_RESOLUTION_MS) {
+    await db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, record.id));
+  }
 
   return { ok: true, caller: { kind: "appToken", appId: record.appId, tokenId: record.id } };
 }

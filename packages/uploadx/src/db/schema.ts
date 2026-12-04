@@ -16,6 +16,19 @@ export const apps = pgTable("apps", {
   bucketName: varchar("bucket_name", { length: 255 }).notNull().unique(),
   /** Storage limit in bytes. null = unlimited. */
   storageLimit: bigint("storage_limit", { mode: "number" }),
+  /**
+   * Where the app's files live:
+   * - `minio` — its own bucket (`bucket_name`) in the MinIO store.
+   * - `migrating` — being moved: new files go to S3, reads fall back to MinIO.
+   * - `s3` — under the prefix `<bucket_name>/` of the shared S3 bucket.
+   */
+  storage: varchar("storage", { length: 16 }).notNull().default("minio"),
+  /** When the move to S3 started (storage became `migrating`). */
+  migrationStartedAt: timestamp("migration_started_at", { withTimezone: true }),
+  /** First request from SDK 0.4.0+ (`/api/storage`) with one of the app's tokens. */
+  sdkUpgradedAt: timestamp("sdk_upgraded_at", { withTimezone: true }),
+  /** Latest request from an SDK older than 0.4.0 (`/api/tokens/validate`), served or refused. */
+  legacySdkSeenAt: timestamp("legacy_sdk_seen_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

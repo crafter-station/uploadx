@@ -41,6 +41,11 @@ export type FileRouter = Record<string, ResolvedFileRoute<any, any>>;
 
 // ── MinIO / SDK configuration ───────────────────────────────────────────────
 
+/**
+ * Connection to any S3-compatible store: a self-hosted MinIO, AWS S3, or
+ * another provider. For AWS S3 use `endPoint: "s3.amazonaws.com"`, `port: 443`,
+ * `useSSL: true` and set `region`.
+ */
 export interface MinioConfig {
   endPoint: string;
   port?: number;
@@ -48,6 +53,10 @@ export interface MinioConfig {
   accessKey: string;
   secretKey: string;
   bucket?: string;
+  /** Bucket region. Required for AWS S3; optional for MinIO. Skips a region lookup per request. */
+  region?: string;
+  /** Force path-style URLs (`host/bucket/key`). MinIO behind a single hostname usually needs this off. */
+  pathStyle?: boolean;
 }
 
 export interface UploadxConfig {

@@ -146,9 +146,10 @@ export const openApiDocument = {
     "/api/tokens/validate": {
       post: {
         tags: ["Tokens"],
-        summary: "Validate an API token",
+        summary: "Validate an API token (legacy SDK)",
+        deprecated: true,
         description:
-          "Called by the SDK on startup to exchange an `UPLOADX_TOKEN` for the app's bucket and storage connection details. Updates the token's `lastUsedAt`. This endpoint is public — no session required.",
+          "Used only by SDK versions before 0.4.0, which exchange an `UPLOADX_TOKEN` for storage credentials. SDK 0.4.0+ calls `/api/storage` instead and never holds credentials. Answers 410 for apps that are migrating or already in S3, or for every app with `LEGACY_SDK_CREDENTIALS=off`; S3 credentials are never handed out. Each call is recorded for the migration's readiness check. This endpoint is public — no session required.",
         operationId: "validateToken",
         security: [],
         requestBody: {
@@ -188,6 +189,92 @@ export const openApiDocument = {
           },
           400: errorResponse("Token missing"),
           401: errorResponse("Invalid token"),
+          404: errorResponse("App not found"),
+          410: errorResponse("Credentials are no longer handed out — upgrade the SDK"),
+        },
+      },
+    },
+
+    "/api/storage": {
+      post: {
+        tags: ["Files"],
+        summary: "Sign storage URLs",
+        description:
+          "Storage operations for the SDK in hosted mode, scoped to the token's app. Returns presigned upload URLs, short-lived download URLs (CloudFront signed URLs when a CDN is configured), or object metadata. Dashboard and CLI callers pass `appId`. At most 100 keys per request.",
+        operationId: "storage",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["action"],
+                properties: {
+                  action: { type: "string", enum: ["presign-upload", "presign-download", "stat"] },
+                  appId: {
+                    type: "string",
+                    format: "uuid",
+                    description: "Ignored when an app token is supplied.",
+                  },
+                  files: {
+                    type: "array",
+                    description: "For `presign-upload`.",
+                    items: {
+                      type: "object",
+                      required: ["key"],
+                      properties: {
+                        key: { type: "string" },
+                        size: { type: "integer" },
+                        type: { type: "string" },
+                      },
+                    },
+                  },
+                  keys: {
+                    type: "array",
+                    description: "For `presign-download` and `stat`.",
+                    items: { type: "string" },
+                  },
+                  expiresIn: {
+                    type: "integer",
+                    description: "Download URL lifetime in seconds (60 – 604800). Default 3600.",
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "One entry per key, in request order",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    urls: { type: "array", items: { type: "string", format: "uri" } },
+                    objects: {
+                      type: "array",
+                      items: {
+                        oneOf: [
+                          {
+                            type: "object",
+                            properties: {
+                              size: { type: "integer" },
+                              etag: { type: "string" },
+                              contentType: { type: "string" },
+                            },
+                          },
+                          { type: "null" },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponse("Bad request, unknown action or invalid key"),
+          401: errorResponse("Unauthorized"),
           404: errorResponse("App not found"),
         },
       },
