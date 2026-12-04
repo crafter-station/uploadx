@@ -20,7 +20,8 @@ resource "aws_cloudfront_origin_access_control" "storage" {
 resource "aws_cloudfront_public_key" "signer" {
   name_prefix = "uploadx-"
   comment     = "Verifies download URLs signed by the uploadx dashboard"
-  encoded_key = file(var.cdn_public_key_path)
+  # OpenSSL on Windows writes CRLF; CloudFront stores LF.
+  encoded_key = replace(file(var.cdn_public_key_path), "\r\n", "\n")
 
   # Rotating the key replaces it; the key group must switch to the new key
   # before the old one, still in use, can be deleted.
@@ -69,8 +70,8 @@ resource "aws_cloudfront_distribution" "cdn" {
   }
 
   lifecycle {
-    # Subscribing to a flat-rate plan attaches a WAF web ACL that the plan
-    # manages; Terraform must not strip it on the next apply.
-    ignore_changes = [web_acl_id]
+    # Subscribing to a flat-rate plan attaches a WAF web ACL and sets the
+    # price class; the plan manages both, and Terraform must not revert them.
+    ignore_changes = [web_acl_id, price_class]
   }
 }
